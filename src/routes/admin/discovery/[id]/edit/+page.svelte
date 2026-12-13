@@ -1,5 +1,7 @@
 <script>
 	import { enhance } from '$app/forms';
+	import VideoUpload from '$lib/components/admin/VideoUpload.svelte';
+	import VideoPlayer from '$lib/components/VideoPlayer.svelte';
 	let { data, form } = $props();
 
 	let useYoutube = $state(data.item.mediaType === 'youtube');
@@ -12,15 +14,32 @@
 	let thumbPreview = $state(data.item.thumbnailUrl ?? null);
 	let scrubVideo = $state(null);
 	let scrubOffset = $state(0);
+	let player = $state(null); // uploaded videos are scrubbed in the real player
 	let videoDuration = $state(0);
 
 	let detectedType = $derived.by(() => {
 		if (selectedFiles.length === 0) return null;
-		const first = selectedFiles[0];
-		if (first.type.startsWith('video/')) return 'video';
 		if (selectedFiles.length > 1) return 'carousel';
 		return 'image';
 	});
+
+	// Videos go to their own uploader as soon as they're picked; images wait for the form.
+	let videoUpload = $state(null);
+	let videoActive = $state(false);
+	let videoReady = $state(false);
+
+	const isVideo = (f) => f.type.startsWith('video/') || /\.(mov|mkv|mxf|avi|m2?ts)$/i.test(f.name);
+
+	function addFiles(files) {
+		const video = files.find(isVideo);
+		if (video) {
+			selectedFiles = [];
+			videoUpload.start(video);
+		} else {
+			selectedFiles = [...selectedFiles, ...files];
+		}
+		syncHidden(selectedFiles);
+	}
 
 	function syncHidden(files) {
 		if (!hiddenInput) return;
@@ -30,20 +49,13 @@
 	}
 
 	function handleFileChange(e) {
-		const files = Array.from(e.target.files || []);
-		const isVideo = files[0]?.type.startsWith('video/');
-		selectedFiles = isVideo ? files.slice(0, 1) : [...selectedFiles, ...files];
-		syncHidden(selectedFiles);
+		addFiles(Array.from(e.target.files || []));
 	}
 
 	function handleDrop(e) {
 		e.preventDefault();
 		dragOver = false;
-		const files = Array.from(e.dataTransfer.files);
-		if (!files.length) return;
-		const isVideo = files[0]?.type.startsWith('video/');
-		selectedFiles = isVideo ? files.slice(0, 1) : [...selectedFiles, ...files];
-		syncHidden(selectedFiles);
+		addFiles(Array.from(e.dataTransfer.files));
 	}
 
 	function removeFile(i) {
@@ -63,7 +75,7 @@
 	<h1>Edit Discovery Item</h1>
 	<div class="header-actions">
 		<a href="/admin/discovery" class="btn-secondary">Cancel</a>
-		<button type="submit" class="btn-cta" disabled={uploading} form="main-form">
+		<button type="submit" class="btn-cta" disabled={uploading || (videoActive && !videoReady && !useYoutube)} form="main-form">
 			{#if uploading}<i class="fa-solid fa-spinner fa-spin"></i> Saving…{:else}Save Changes{/if}
 		</button>
 	</div>
@@ -89,7 +101,7 @@
 	<div class="col col-left">
 		<label>
 			Title *
-			<input type="text" name="title" required value={data.item.title} />
+			<input type="text" name="title" required defaultValue={data.item.title} />
 		</label>
 
 		<label>
@@ -102,33 +114,33 @@
 		</label>
 
 		<label class="toggle-label">
-			<input type="checkbox" name="visible" value="true" checked={data.item.visible} />
+			<input type="checkbox" name="visible" value="true" defaultChecked={data.item.visible} />
 			Visible on public site
 		</label>
 
 		<label>
 			Description
-			<textarea name="description" rows="3">{data.item.description ?? ''}</textarea>
+			<textarea name="description" rows="3" defaultValue={data.item.description ?? ''}></textarea>
 		</label>
 
 		<label>
 			Notes <span class="field-hint">(public, shown in full-view popup)</span>
-			<textarea name="notes" rows="3">{data.item.notes ?? ''}</textarea>
+			<textarea name="notes" rows="3" defaultValue={data.item.notes ?? ''}></textarea>
 		</label>
 
 		<label>
 			Creator Name
-			<input type="text" name="creator_name" value={data.item.creatorName ?? ''} />
+			<input type="text" name="creator_name" defaultValue={data.item.creatorName ?? ''} />
 		</label>
 
 		<label>
 			Creator URL
-			<input type="url" name="creator_url" value={data.item.creatorUrl ?? ''} />
+			<input type="url" name="creator_url" defaultValue={data.item.creatorUrl ?? ''} />
 		</label>
 
 		<label>
 			Source / Original URL
-			<input type="url" name="source_url" value={data.item.sourceUrl ?? ''} />
+			<input type="url" name="source_url" defaultValue={data.item.sourceUrl ?? ''} />
 		</label>
 
 		{#if data.allTags.length > 0}
@@ -148,7 +160,7 @@
 
 	<!-- ── CENTER: media ──────────────────────────── -->
 	<div class="col col-media">
-		{#if data.item.thumbnailUrl || data.item.imageUrl}
+		{#if !data.video && (data.item.thumbnailUrl || data.item.imageUrl)}
 			<div class="current-media">
 				<p class="current-label">Current media <span class="media-type-badge">{data.item.mediaType}</span></p>
 				<div class="media-preview-box">
@@ -189,7 +201,7 @@
 					type="text"
 					name="youtube_url"
 					placeholder="https://youtube.com/watch?v=… or dQw4w9WgXcQ"
-					value={data.item.youtubeId ?? ''}
+					defaultValue={data.item.youtubeId ?? ''}
 				/>
 			</label>
 		{:else}
@@ -205,16 +217,21 @@
 
 			{#if detectedType}
 				<p class="detected-type">
-					<i class="fa-solid {detectedType === 'video' ? 'fa-film' : detectedType === 'carousel' ? 'fa-images' : 'fa-image'}"></i>
-					Detected: <strong>{detectedType === 'carousel' ? `Carousel (${selectedFiles.length} images)` : detectedType === 'video' ? 'Video' : 'Image'}</strong>
+					<i class="fa-solid {detectedType === 'carousel' ? 'fa-images' : 'fa-image'}"></i>
+					Detected: <strong>{detectedType === 'carousel' ? `Carousel (${selectedFiles.length} images)` : 'Image'}</strong>
 				</p>
 			{/if}
+
+			<div hidden={!videoActive}>
+				<VideoUpload initial={data.video} bind:this={videoUpload} bind:active={videoActive} bind:ready={videoReady} />
+			</div>
 
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				class="dropzone"
 				class:drag-over={dragOver}
 				class:has-files={selectedFiles.length > 0}
+				hidden={videoActive}
 				ondragover={(e) => { e.preventDefault(); dragOver = true; }}
 				ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) dragOver = false; }}
 				ondrop={handleDrop}
@@ -227,7 +244,7 @@
 						Browse Files
 						<input
 							type="file"
-							accept="image/webp,image/png,image/jpeg,image/gif,image/avif,video/mp4,video/webm,video/quicktime"
+							accept="image/webp,image/png,image/jpeg,image/gif,image/avif,video/*,.mov,.mkv,.mxf,.avi,.mts,.m2ts"
 							multiple
 							onchange={handleFileChange}
 						/>
@@ -237,11 +254,7 @@
 					<div class="file-preview-list">
 						{#each selectedFiles as f, i (f.name + i)}
 							<div class="file-preview-item">
-								{#if f.type.startsWith('image/')}
-									<img src={URL.createObjectURL(f)} alt={f.name} />
-								{:else}
-									<div class="file-preview-icon"><i class="fa-solid fa-film"></i></div>
-								{/if}
+								<img src={URL.createObjectURL(f)} alt={f.name} />
 								<div class="file-preview-info">
 									<span class="file-name">{f.name}</span>
 									<span class="file-size">{(f.size / 1024 / 1024).toFixed(1)} MB</span>
@@ -259,7 +272,7 @@
 						<i class="fa-solid fa-plus"></i> Add more
 						<input
 							type="file"
-							accept="image/webp,image/png,image/jpeg,image/gif,image/avif,video/mp4,video/webm,video/quicktime"
+							accept="image/webp,image/png,image/jpeg,image/gif,image/avif"
 							multiple
 							onchange={handleFileChange}
 						/>
@@ -268,7 +281,7 @@
 			</div>
 		{/if}
 
-		{#if data.item.mediaType === 'video' && data.item.imageUrl}
+		{#if data.item.mediaType === 'video' && (data.player || data.item.imageUrl)}
 			<div class="regen-section">
 				<p class="section-heading"><i class="fa-solid fa-image"></i> Thumbnail</p>
 				{#if thumbPreview}
@@ -279,6 +292,11 @@
 
 				<div class="scrubber-wrap">
 					<p class="scrubber-hint">Scrub to pick a frame, then save it as the thumbnail:</p>
+					{#if data.player}
+						<div style="width: min(100%, calc(60vh * {data.player.width / data.player.height}))">
+							<VideoPlayer video={data.player} title={data.item.title} bind:this={player} />
+						</div>
+					{:else}
 					<!-- svelte-ignore a11y_media_has_caption -->
 					<video
 						bind:this={scrubVideo}
@@ -301,6 +319,7 @@
 						class="scrub-slider"
 					/>
 					<span class="scrub-time">{scrubOffset.toFixed(1)}s{videoDuration ? ` / ${videoDuration.toFixed(1)}s` : ''}</span>
+					{/if}
 				</div>
 
 				<input type="hidden" name="offset" value={scrubOffset} form="regen-form" />
@@ -315,12 +334,13 @@
 
 </form>
 
-{#if data.item.mediaType === 'video' && data.item.imageUrl}
+{#if data.item.mediaType === 'video' && (data.player || data.item.imageUrl)}
 	<form
 		id="regen-form"
 		method="POST"
 		action="?/regen_thumb"
-		use:enhance={() => {
+		use:enhance={({ formData }) => {
+			if (player) formData.set('offset', String(player.position()));
 			regenning = true;
 			return async ({ result, update }) => {
 				regenning = false;
@@ -422,6 +442,7 @@
 		transition: all 0.2s;
 		background: rgba(255,255,255,0.02);
 	}
+	.dropzone[hidden] { display: none; }
 	.dropzone.drag-over { border-color: #ff3333; background: rgba(255,34,34,0.06); }
 	.dropzone.has-files { padding: 1rem; gap: 0.75rem; }
 	.dropzone-icon { font-size: 2rem; color: rgba(255,255,255,0.25); margin-bottom: 0.25rem; }
@@ -466,12 +487,6 @@
 		border-radius: 0.5rem;
 	}
 	.file-preview-item img { width: 56px; height: 42px; object-fit: cover; border-radius: 0.3rem; flex-shrink: 0; }
-	.file-preview-icon {
-		width: 56px; height: 42px;
-		display: flex; align-items: center; justify-content: center;
-		background: rgba(255,255,255,0.06); border-radius: 0.3rem;
-		color: rgba(255,255,255,0.4); font-size: 1.2rem; flex-shrink: 0;
-	}
 	.file-preview-info { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 	.file-name { font-size: 0.82rem; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.file-size { font-size: 0.72rem; color: rgba(255,255,255,0.35); }

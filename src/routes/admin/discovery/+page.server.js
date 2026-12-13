@@ -3,6 +3,7 @@ import { discoveryItem, discoveryItemImage, discoverySection, auditEvent } from 
 import { eq, asc, desc } from 'drizzle-orm';
 import { fail } from '@sveltejs/kit';
 import { deleteFromR2 } from '$lib/server/r2.js';
+import { adminVideo, assetsById, discardAsset } from '$lib/server/video-assets.js';
 
 function urlToKey(url) {
 	if (!url) return null;
@@ -13,8 +14,9 @@ export async function load() {
 	const items = await db.select().from(discoveryItem).orderBy(desc(discoveryItem.createdAt));
 	const sections = await db.select().from(discoverySection).orderBy(asc(discoverySection.position));
 	const sectionMap = Object.fromEntries(sections.map(s => [s.id, s]));
+	const assets = await assetsById(items.map(i => i.videoAssetId));
 	return {
-		items: items.map(item => ({ ...item, section: sectionMap[item.sectionId] ?? null })),
+		items: items.map(item => ({ ...item, video: adminVideo(assets[item.videoAssetId]) ?? null, section: sectionMap[item.sectionId] ?? null })),
 		sections
 	};
 }
@@ -59,6 +61,7 @@ export const actions = {
 		].filter(Boolean);
 
 		await Promise.allSettled(keysToDelete.map((key) => deleteFromR2(key)));
+		await discardAsset(item.videoAssetId);
 
 		return { deleted: true };
 	},

@@ -37,7 +37,12 @@
 							<span class="badge unprocessed"><i class="fa-solid fa-clock"></i> Unprocessed</span>
 						{/if}
 						{#if item.displayMode !== 'single'}
-							<span class="badge mode">{item.displayMode === 'carousel' ? 'Carousel' : 'Before/After'}</span>
+							<span class="badge mode">{{ carousel: 'Carousel', video: 'Video' }[item.displayMode] ?? 'Before/After'}</span>
+						{/if}
+						{#if item.video?.status === 'failed'}
+							<span class="badge case-study">Encoding failed</span>
+						{:else if item.video && item.video.status !== 'ready'}
+							<span class="badge unprocessed">Encoding {item.video.progress}%{item.video.qualities.length ? ', already playable' : ''}</span>
 						{/if}
 						{#if item.hasCaseStudy}
 							<span class="badge case-study">Case Study</span>

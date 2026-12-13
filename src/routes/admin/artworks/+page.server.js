@@ -3,6 +3,7 @@ import { artwork, artworkImage, artworkTag, tag, auditEvent } from '$lib/server/
 import { eq } from 'drizzle-orm';
 import { fail } from '@sveltejs/kit';
 import { deleteFromR2 } from '$lib/server/r2.js';
+import { adminVideo, assetsById, discardAsset } from '$lib/server/video-assets.js';
 
 // Convert a public R2 URL to its storage key
 function urlToKey(url) {
@@ -38,9 +39,12 @@ export async function load() {
 		imageCounts[row.artworkId] = (imageCounts[row.artworkId] || 0) + 1;
 	}
 
+	const assets = await assetsById(artworks.map(a => a.videoAssetId));
+
 	return {
 		artworks: artworks.map(a => ({
 			...a,
+			video: adminVideo(assets[a.videoAssetId]) ?? null,
 			tags: artworkTags[a.id] ?? [],
 			imageCount: imageCounts[a.id] || 1,
 			processed: !!(a.thumbnailUrl && a.blurDataUrl)
@@ -86,6 +90,7 @@ export const actions = {
 		];
 		const unique = [...new Set(keys)];
 		await Promise.allSettled(unique.map((k) => deleteFromR2(k)));
+		await discardAsset(item.videoAssetId);
 
 		return { deleted: true };
 	}

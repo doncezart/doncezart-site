@@ -33,9 +33,11 @@ const config = {
 					'https://*.fbcdn.net',
 					'https://pbs.twimg.com'
 				],
-				'media-src': ["'self'", 'https://cdn.doncez.art'],
+				'media-src': ["'self'", 'blob:', 'https://cdn.doncez.art'],
+				'worker-src': ["'self'", 'blob:'],
 				'connect-src': [
 					"'self'",
+					'https://cdn.doncez.art',
 					'https://challenges.cloudflare.com',
 					'https://analytics.ceza.ro',
 					'https://i.ytimg.com',

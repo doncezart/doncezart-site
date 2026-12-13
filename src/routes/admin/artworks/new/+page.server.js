@@ -17,6 +17,7 @@ import {
 	processAndUpload
 } from '$lib/server/upload.js';
 import { videoIdFrom, thumbnailFile, videoStats } from '$lib/server/video-artwork.js';
+import { assetFromForm, posterFile } from '$lib/server/video-assets.js';
 
 export async function load() {
 	const tags = await db.select().from(tag).orderBy(tag.name);
@@ -41,9 +42,17 @@ export const actions = {
 		const tagIds = data.getAll('tags').map(Number).filter(Boolean);
 		const imageFiles = data.getAll('images').filter((f) => f instanceof File && f.size > 0);
 
-		// Video: a YouTube link; title and cover come from YouTube when left empty.
+		// Video: an uploaded file, or a YouTube link (title and cover then come from
+		// YouTube when left empty).
 		let videoId = null;
-		if (displayMode === 'video') {
+		let videoAssetId = null;
+		if (displayMode === 'video' && data.get('video_source') === 'file') {
+			const { asset, error } = await assetFromForm(data);
+			if (error) return fail(400, { error });
+			videoAssetId = asset.id;
+			if (imageFiles.length === 0) imageFiles.push(await posterFile(asset));
+			imageFiles.splice(1);
+		} else if (displayMode === 'video') {
 			videoId = videoIdFrom(data.get('video_url'));
 			if (!videoId) return fail(400, { error: 'Paste a valid YouTube link for a video.' });
 			if (!title) title = (await videoStats(videoId)).title ?? undefined;
@@ -103,6 +112,7 @@ export const actions = {
 						subcategory: sub,
 						displayMode,
 						videoId,
+						videoAssetId,
 						carouselDirection,
 						caseStudyId,
 						hasCaseStudy: !!caseStudyId,

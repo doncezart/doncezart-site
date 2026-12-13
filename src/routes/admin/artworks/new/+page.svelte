@@ -1,7 +1,11 @@
 <script>
 	import { enhance } from '$app/forms';
+	import VideoUpload from '$lib/components/admin/VideoUpload.svelte';
 	let { data, form } = $props();
 	let displayMode = $state('single');
+	let videoSource = $state('file');
+	let videoReady = $state(false);
+	let waitingForVideo = $derived(displayMode === 'video' && videoSource === 'file' && !videoReady);
 	let carouselDirection = $state('horizontal');
 	let selectedFiles = $state([]);
 	let uploading = $state(false);
@@ -68,7 +72,7 @@
 <form method="POST" enctype="multipart/form-data" use:enhance={() => { uploading = true; return async ({ update }) => { uploading = false; await update(); }; }} class="artwork-form">
 	<label>
 		Title *
-		<input type="text" name="title" required={displayMode !== 'video'} />
+		<input type="text" name="title" required={displayMode !== 'video' || videoSource === 'file'} />
 	</label>
 
 	<label>
@@ -119,13 +123,33 @@
 			</label>
 			<label class="mode-option" class:selected={displayMode === 'video'}>
 				<input type="radio" name="display_mode" value="video" bind:group={displayMode} />
-				<i class="fa-brands fa-youtube"></i>
+				<i class="fa-solid fa-film"></i>
 				<span>Video</span>
 			</label>
 		</div>
 	</fieldset>
 
 	{#if displayMode === 'video'}
+		<fieldset class="mode-fieldset">
+			<legend>Video source</legend>
+			<div class="mode-options">
+				<label class="mode-option" class:selected={videoSource === 'file'}>
+					<input type="radio" name="video_source" value="file" bind:group={videoSource} />
+					<i class="fa-solid fa-cloud-arrow-up"></i>
+					<span>Upload a file</span>
+				</label>
+				<label class="mode-option" class:selected={videoSource === 'youtube'}>
+					<input type="radio" name="video_source" value="youtube" bind:group={videoSource} />
+					<i class="fa-brands fa-youtube"></i>
+					<span>YouTube link</span>
+				</label>
+			</div>
+		</fieldset>
+	{/if}
+
+	{#if displayMode === 'video' && videoSource === 'file'}
+		<VideoUpload bind:ready={videoReady} />
+	{:else if displayMode === 'video'}
 		<label>
 			YouTube link *
 			<input type="text" name="video_url" required placeholder="https://youtu.be/..." value="" />
@@ -164,7 +188,7 @@
 
 	<!-- Images -->
 	<p class="field-label">
-		{displayMode === 'video' ? 'Cover image (optional: the YouTube thumbnail is used if empty)' : displayMode === 'single' ? 'Image *' : displayMode === 'before-after' ? 'Images * (exactly 2: before, then after)' : 'Images * (select multiple for carousel)'}
+		{displayMode === 'video' ? 'Cover image (optional: ' + (videoSource === 'file' ? 'a frame of the video' : 'the YouTube thumbnail') + ' is used if empty)' : displayMode === 'single' ? 'Image *' : displayMode === 'before-after' ? 'Images * (exactly 2: before, then after)' : 'Images * (select multiple for carousel)'}
 	</p>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
@@ -250,7 +274,7 @@
 		</select>
 	</label>
 
-	<button type="submit" class="btn-cta" disabled={uploading}>
+	<button type="submit" class="btn-cta" disabled={uploading || waitingForVideo}>
 		{#if uploading}
 			<i class="fa-solid fa-spinner fa-spin"></i> Processing…
 		{:else}

@@ -1,4 +1,4 @@
-import { pgTable, text, integer, timestamp, boolean, serial, jsonb, index, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, text, integer, bigint, doublePrecision, timestamp, boolean, serial, jsonb, index, primaryKey } from 'drizzle-orm/pg-core';
 
 // ── Auth ───────────────────────────────────────────────
 export const user = pgTable('user', {
@@ -14,6 +14,32 @@ export const session = pgTable('session', {
     expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull()
 });
 
+// ── Uploaded videos ────────────────────────────────────
+// One row per uploaded file. The original sits in R2 (source_key); the server
+// encodes it into several HLS qualities next to it. See lib/server/video-assets.js.
+export const videoAsset = pgTable('video_asset', {
+    id: text('id').primaryKey(),
+    status: text('status').notNull().default('uploading'), // uploading | preparing | queued | processing | ready | failed
+    filename: text('filename').notNull(),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
+    sourceKey: text('source_key').notNull(),
+    uploadId: text('upload_id'),
+    width: integer('width'),
+    height: integer('height'),
+    duration: doublePrecision('duration'),
+    posterUrl: text('poster_url'),
+    previewUrl: text('preview_url'),
+    masterKey: text('master_key'), // set once at least one set of qualities is playable
+    renditions: jsonb('renditions').$type<{ q: number; width: number; height: number; bandwidth: number; average: number; codecs: string; fps: number }[]>().notNull().default([]),
+    progress: integer('progress').notNull().default(0),
+    error: text('error'),
+    attempts: integer('attempts').notNull().default(0),
+    heartbeatAt: timestamp('heartbeat_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow()
+}, (t) => ({
+    statusIdx: index('video_asset_status_idx').on(t.status, t.createdAt)
+}));
+
 // ── Artworks ───────────────────────────────────────────
 export const artwork = pgTable('artwork', {
     id: serial('id').primaryKey(),
@@ -27,6 +53,7 @@ export const artwork = pgTable('artwork', {
     blurDataUrl: text('blur_data_url'),
     displayMode: text('display_mode').notNull().default('single'), // single | carousel | before-after | video
     videoId: text('video_id'), // YouTube video id when displayMode is 'video'
+    videoAssetId: text('video_asset_id').references(() => videoAsset.id, { onDelete: 'set null' }), // or an uploaded video
     carouselDirection: text('carousel_direction').notNull().default('horizontal'),
     caseStudyId: integer('case_study_id'),
     hasCaseStudy: boolean('has_case_study').notNull().default(false),
@@ -154,6 +181,7 @@ export const discoveryItem = pgTable('discovery_item', {
 	thumbnailUrl: text('thumbnail_url'),
 	previewUrl: text('preview_url'),
 	youtubeId: text('youtube_id'),
+	videoAssetId: text('video_asset_id').references(() => videoAsset.id, { onDelete: 'set null' }),
 	sourceUrl: text('source_url'),
 	creatorName: text('creator_name'),
 	creatorUrl: text('creator_url'),
@@ -247,6 +275,7 @@ export const cardGeneration = pgTable('card_generation', {
 // ── Types ──────────────────────────────────────────────
 export type Session = typeof session.$inferSelect;
 export type User = typeof user.$inferSelect;
+export type VideoAsset = typeof videoAsset.$inferSelect;
 export type Artwork = typeof artwork.$inferSelect;
 export type ArtworkImage = typeof artworkImage.$inferSelect;
 export type CaseStudy = typeof caseStudy.$inferSelect;

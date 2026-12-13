@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- Video uploads of any size for My Work and Discovery: chunked upload with progress, speed and retry; the server encodes 360p to 4K versions in the background (1080p and below first, so a video is watchable early); HDR footage is converted to SDR; vertical and ultrawide footage keeps its shape
+- Video player (`VideoPlayer.svelte`): automatic quality by connection and player size, a quality menu, a prompt when a higher quality is available, buffering display, keyboard shortcuts, speed, picture in picture and fullscreen
+- `/healthz` reports whether ffmpeg is available
+- Admin forms no longer lose typed text when a save fails
 - Thumbnail Safe-Zone Checker (`/tools/safe-zone`): upload a 1280×720 thumbnail and see exactly what YouTube's UI covers — duration/live badges, progress bar, hover icons, title scrim, dashed safe-zone grid — with the squint test at search (640), feed (336), and sidebar (168) sizes; exports an annotated PNG; all processing client-side, no upload
 - Headless regression harness: `scripts/verify-youtube-card.mjs` (Playwright + chromium) — 21 checks covering both tools (rendering, palettes, toggles, real downloads with PNG dimension asserts, error paths, console/network hygiene)
 - Tools hub: `tools` registry (`src/lib/data/tools.js`) drives the navbar Tools dropdown, `/tools` index, and footer link; the old standalone Assets entry is gone

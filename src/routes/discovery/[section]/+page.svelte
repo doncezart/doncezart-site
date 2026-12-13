@@ -3,6 +3,7 @@
 	import PageHeader from '$lib/components/ui/PageHeader.svelte';
 	import GalleryGrid from '$lib/components/GalleryGrid.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
+	import VideoPlayer from '$lib/components/VideoPlayer.svelte';
 
 	let { data } = $props();
 
@@ -302,7 +303,7 @@
 	>
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
-		<div class="modal-content" onclick={(e) => e.stopPropagation()}>
+		<div class="modal-content" class:with-player={modalItem.video} onclick={(e) => e.stopPropagation()}>
 			<button class="modal-close" onclick={closeModal} aria-label="Close">
 				<i class="fa-solid fa-xmark"></i>
 			</button>
@@ -354,6 +355,13 @@
 							></button>
 						{/each}
 					</div>
+
+				{:else if modalItem.video}
+					{#key modalItem.id}
+						<div class="player-frame" style="--ar: {modalItem.video.width / modalItem.video.height}">
+							<VideoPlayer video={modalItem.video} title={modalItem.title} autoplay />
+						</div>
+					{/key}
 
 				{:else if modalItem.mediaType === 'video'}
 					<!-- svelte-ignore a11y_media_has_caption -->
@@ -689,6 +697,11 @@
 		max-height: 90vh;
 		overflow-y: auto;
 	}
+	/* Uploaded videos: the player keeps the video's shape next to the info column. */
+	.with-player { width: auto; max-width: 96vw; }
+	.with-player .modal-media { flex: 1 1 auto; min-width: 0; }
+	.with-player .modal-info { flex: 0 0 280px; }
+	.player-frame { width: min(calc(96vw - 290px), calc(85vh * var(--ar)), 1400px); }
 	.modal-media iframe {
 		width: 100%; height: 100%;
 		border: none;
@@ -918,6 +931,10 @@
 			flex: 0 0 auto;
 			width: auto;
 		}
+		.with-player { width: 100%; max-width: 100%; }
+		.with-player .modal-media,
+		.with-player .modal-info { flex: 0 0 auto; }
+		.player-frame { width: min(100vw, calc(75vh * var(--ar))); }
 		.modal-media img {
 			width: 100%;
 			height: auto;

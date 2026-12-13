@@ -8,14 +8,9 @@ import {
 	auditEvent
 } from '$lib/server/db/schema.ts';
 import { asc } from 'drizzle-orm';
-import { uploadToR2 } from '$lib/server/r2.js';
-import { applyFaststart } from '$lib/server/video.js';
-import { generatePreviewAsync } from '$lib/server/generatePreview.js';
+import { assetFromForm } from '$lib/server/video-assets.js';
 import { fail, redirect } from '@sveltejs/kit';
 import { slugify, validateUploads, processAndUpload } from '$lib/server/upload.js';
-
-const ALLOWED_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
-const MAX_VIDEO_SIZE = 200 * 1024 * 1024;
 
 function extractYoutubeId(input) {
 	if (!input) return null;
@@ -57,34 +52,30 @@ export const actions = {
 
 		// Determine mediaType from what was submitted
 		let mediaType;
-		let videoFile = null;
+		let video = null; // an uploaded video, already on the server
 		let imageFiles = [];
 		if (youtubeInput) {
 			mediaType = 'youtube';
+		} else if (data.get('video_asset_id')) {
+			const { asset, error } = await assetFromForm(data);
+			if (error) return fail(400, { error });
+			video = asset;
+			mediaType = 'video';
 		} else {
 			const allFiles = data.getAll('media').filter((f) => f instanceof File && f.size > 0);
 			if (allFiles.length === 0) {
 				return fail(400, { error: 'Please upload a file or enter a YouTube URL.' });
 			}
-			const first = allFiles[0];
-			if (ALLOWED_VIDEO_TYPES.includes(first.type)) {
-				if (allFiles.length > 1) {
-					return fail(400, { error: 'Upload one video at a time.' });
-				}
-				videoFile = first;
-				mediaType = 'video';
-			} else {
-				imageFiles = allFiles;
-				const v = validateUploads(imageFiles);
-				if (!v.ok) return fail(400, { error: v.message });
-				mediaType = imageFiles.length > 1 ? 'carousel' : 'image';
-			}
+			imageFiles = allFiles;
+			const v = validateUploads(imageFiles);
+			if (!v.ok) return fail(400, { error: v.message });
+			mediaType = imageFiles.length > 1 ? 'carousel' : 'image';
 		}
 
 		const slug = slugify(title) || `item-${Date.now()}`;
 		const ts = Date.now();
 		let imageUrl = null;
-		let thumbnailUrl = null;
+		let thumbnailUrl = video?.posterUrl ?? null;
 		let youtubeId = null;
 		let carouselImages = [];
 
@@ -103,25 +94,12 @@ export const actions = {
 				);
 				imageUrl = carouselImages[0].imageUrl;
 				thumbnailUrl = carouselImages[0].thumbnailUrl;
-			} else if (mediaType === 'video') {
-				if (videoFile.size > MAX_VIDEO_SIZE) {
-					return fail(400, { error: 'Video must be under 200 MB.' });
-				}
-				let buffer = Buffer.from(await videoFile.arrayBuffer());
-				const ext = (videoFile.name.split('.').pop() || 'mp4').toLowerCase();
-				try {
-					buffer = applyFaststart(buffer, ext);
-				} catch {
-					/* faststart is best-effort */
-				}
-				imageUrl = await uploadToR2(buffer, `discovery/${slug}-${ts}.${ext}`, videoFile.type);
 			}
 		} catch (e) {
 			console.error('[admin/discovery/new] media pipeline failed:', e);
 			return fail(400, { error: e.message || 'Media upload failed.' });
 		}
 
-		let insertedId;
 		try {
 			await db.transaction(async (tx) => {
 				const [row] = await tx
@@ -135,13 +113,14 @@ export const actions = {
 						imageUrl,
 						thumbnailUrl,
 						youtubeId,
+						videoAssetId: video?.id ?? null,
+						previewUrl: video?.previewUrl ?? null,
 						sourceUrl,
 						creatorName,
 						creatorUrl,
 						visible
 					})
 					.returning({ id: discoveryItem.id });
-				insertedId = row.id;
 
 				if (mediaType === 'carousel' && carouselImages.length > 0) {
 					await tx.insert(discoveryItemImage).values(
@@ -173,12 +152,6 @@ export const actions = {
 		} catch (e) {
 			console.error('[admin/discovery/new] DB insert failed:', e);
 			return fail(500, { error: 'Database error. Please retry.' });
-		}
-
-		if (mediaType === 'video' && imageUrl) {
-			generatePreviewAsync(insertedId, imageUrl).catch((e) =>
-				console.error('[preview]', e.message)
-			);
 		}
 
 		redirect(303, '/admin/discovery');

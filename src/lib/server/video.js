@@ -1,27 +1,20 @@
 /**
- * Server-side video helpers using ffmpeg.
+ * Server-side video helpers using ffmpeg, for Discovery clips stored as plain
+ * files. Newer uploads go through video-assets.js instead.
  *
  * SECURITY NOTES
- *  - All extension args are validated against an allow-list to prevent
- *    arbitrary path components.
  *  - `extractFrame` accepts only URLs whose host is in our R2/CDN allow-list,
  *    or absolute file paths under the OS tmpdir.
  *  - All ffmpeg invocations have a hard wall-clock timeout.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { env } from '$env/dynamic/private';
 
-const SAFE_EXT_RE = /^[a-z0-9]{2,5}$/;
 const FFMPEG_TIMEOUT_MS = 60_000;
 const FFMPEG_MAX_BUFFER = 32 * 1024 * 1024;
-
-function safeExt(ext, fallback = 'mp4') {
-	const lower = String(ext || '').toLowerCase();
-	return SAFE_EXT_RE.test(lower) ? lower : fallback;
-}
 
 function assertSafeSource(source) {
 	if (typeof source !== 'string' || !source) {
@@ -50,31 +43,6 @@ function assertSafeSource(source) {
 	}
 	if (!allowed.has(u.host)) {
 		throw new Error(`Host not in allow-list: ${u.host}`);
-	}
-}
-
-/**
- * Re-mux a video buffer so the moov atom is at the front (faststart).
- * @param {Buffer} inputBuffer
- * @param {string} [ext='mp4']
- * @returns {Buffer}
- */
-export function applyFaststart(inputBuffer, ext = 'mp4') {
-	const e = safeExt(ext, 'mp4');
-	const dir = mkdtempSync(join(tmpdir(), 'fs-'));
-	try {
-		const inFile  = join(dir, `in.${e}`);
-		const outFile = join(dir, `out.${e}`);
-		writeFileSync(inFile, inputBuffer);
-		execFileSync('ffmpeg', [
-			'-y', '-i', inFile,
-			'-c', 'copy',
-			'-movflags', '+faststart',
-			outFile
-		], { stdio: 'pipe', timeout: FFMPEG_TIMEOUT_MS, maxBuffer: FFMPEG_MAX_BUFFER });
-		return readFileSync(outFile);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
 	}
 }
 

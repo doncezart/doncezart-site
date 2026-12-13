@@ -1,7 +1,11 @@
 <script>
 	import { enhance } from '$app/forms';
+	import VideoUpload from '$lib/components/admin/VideoUpload.svelte';
 	let { data, form } = $props();
 	let displayMode = $state(data.artwork.displayMode || 'single');
+	let videoSource = $state(data.artwork.videoId ? 'youtube' : 'file');
+	let videoReady = $state(false);
+	let waitingForVideo = $derived(displayMode === 'video' && videoSource === 'file' && !videoReady);
 	let carouselDirection = $state(data.artwork.carouselDirection || 'horizontal');
 	let selectedFiles = $state([]);
 	let uploading = $state(false);
@@ -51,12 +55,12 @@
 <form method="POST" enctype="multipart/form-data" use:enhance={() => { uploading = true; return async ({ update }) => { uploading = false; await update(); }; }} class="artwork-form">
 	<label>
 		Title *
-		<input type="text" name="title" value={data.artwork.title} required />
+		<input type="text" name="title" defaultValue={data.artwork.title} required />
 	</label>
 
 	<label>
 		Description
-		<textarea name="description" rows="3">{data.artwork.description ?? ''}</textarea>
+		<textarea name="description" rows="3" defaultValue={data.artwork.description ?? ''}></textarea>
 	</label>
 
 	<div class="row">
@@ -102,16 +106,36 @@
 			</label>
 			<label class="mode-option" class:selected={displayMode === 'video'}>
 				<input type="radio" name="display_mode" value="video" bind:group={displayMode} />
-				<i class="fa-brands fa-youtube"></i>
+				<i class="fa-solid fa-film"></i>
 				<span>Video</span>
 			</label>
 		</div>
 	</fieldset>
 
 	{#if displayMode === 'video'}
+		<fieldset class="mode-fieldset">
+			<legend>Video source</legend>
+			<div class="mode-options">
+				<label class="mode-option" class:selected={videoSource === 'file'}>
+					<input type="radio" name="video_source" value="file" bind:group={videoSource} />
+					<i class="fa-solid fa-cloud-arrow-up"></i>
+					<span>Upload a file</span>
+				</label>
+				<label class="mode-option" class:selected={videoSource === 'youtube'}>
+					<input type="radio" name="video_source" value="youtube" bind:group={videoSource} />
+					<i class="fa-brands fa-youtube"></i>
+					<span>YouTube link</span>
+				</label>
+			</div>
+		</fieldset>
+	{/if}
+
+	{#if displayMode === 'video' && videoSource === 'file'}
+		<VideoUpload initial={data.video} bind:ready={videoReady} />
+	{:else if displayMode === 'video'}
 		<label>
 			YouTube link *
-			<input type="text" name="video_url" required placeholder="https://youtu.be/..." value="{data.artwork.videoId ? `https://youtu.be/${data.artwork.videoId}` : ''}" />
+			<input type="text" name="video_url" required placeholder="https://youtu.be/..." defaultValue="{data.artwork.videoId ? `https://youtu.be/${data.artwork.videoId}` : ''}" />
 			<small class="hint">Plays in the My Work lightbox with its live view count. Upload a new image only to replace the cover.</small>
 		</label>
 	{/if}
@@ -216,7 +240,7 @@
 		</select>
 	</label>
 
-	<button type="submit" class="btn-cta" disabled={uploading}>
+	<button type="submit" class="btn-cta" disabled={uploading || waitingForVideo}>
 		{#if uploading}
 			<i class="fa-solid fa-spinner fa-spin"></i> Processing…
 		{:else}

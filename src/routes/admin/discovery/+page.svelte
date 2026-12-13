@@ -87,6 +87,11 @@
 						{#if !item.visible}
 							<span class="badge hidden-badge"><i class="fa-solid fa-eye-slash"></i> Hidden</span>
 						{/if}
+						{#if item.video?.status === 'failed'}
+							<span class="badge hidden-badge">Encoding failed</span>
+						{:else if item.video && item.video.status !== 'ready'}
+							<span class="badge preview-badge">Encoding {item.video.progress}%{item.video.qualities.length ? ', already playable' : ''}</span>
+						{/if}
 						{#if item.mediaType === 'video'}
 							<span class="badge preview-badge" class:has-preview={!!item.previewUrl} title={item.previewUrl ? 'Preview GIF ready' : 'No preview GIF yet'}>
 								<i class="fa-solid {item.previewUrl ? 'fa-circle-check' : 'fa-circle-xmark'}"></i>

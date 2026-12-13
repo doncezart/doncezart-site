@@ -1,5 +1,6 @@
 <script>
 	import { enhance } from '$app/forms';
+	import VideoUpload from '$lib/components/admin/VideoUpload.svelte';
 	let { data, form } = $props();
 
 	let useYoutube = $state(false);
@@ -11,11 +12,27 @@
 	// Derived detected type from selected files
 	let detectedType = $derived.by(() => {
 		if (selectedFiles.length === 0) return null;
-		const first = selectedFiles[0];
-		if (first.type.startsWith('video/')) return 'video';
 		if (selectedFiles.length > 1) return 'carousel';
 		return 'image';
 	});
+
+	// Videos go to their own uploader as soon as they're picked; images wait for the form.
+	let videoUpload = $state(null);
+	let videoActive = $state(false);
+	let videoReady = $state(false);
+
+	const isVideo = (f) => f.type.startsWith('video/') || /\.(mov|mkv|mxf|avi|m2?ts)$/i.test(f.name);
+
+	function addFiles(files) {
+		const video = files.find(isVideo);
+		if (video) {
+			selectedFiles = [];
+			videoUpload.start(video);
+		} else {
+			selectedFiles = [...selectedFiles, ...files];
+		}
+		syncHidden(selectedFiles);
+	}
 
 	function syncHidden(files) {
 		if (!hiddenInput) return;
@@ -25,20 +42,13 @@
 	}
 
 	function handleFileChange(e) {
-		const files = Array.from(e.target.files || []);
-		const isVideo = files[0]?.type.startsWith('video/');
-		selectedFiles = isVideo ? files.slice(0, 1) : [...selectedFiles, ...files];
-		syncHidden(selectedFiles);
+		addFiles(Array.from(e.target.files || []));
 	}
 
 	function handleDrop(e) {
 		e.preventDefault();
 		dragOver = false;
-		const files = Array.from(e.dataTransfer.files);
-		if (!files.length) return;
-		const isVideo = files[0]?.type.startsWith('video/');
-		selectedFiles = isVideo ? files.slice(0, 1) : [...selectedFiles, ...files];
-		syncHidden(selectedFiles);
+		addFiles(Array.from(e.dataTransfer.files));
 	}
 
 	function removeFile(i) {
@@ -58,7 +68,7 @@
 	<h1>New Discovery Item</h1>
 	<div class="header-actions">
 		<a href="/admin/discovery" class="btn-secondary">Cancel</a>
-		<button type="submit" class="btn-cta" disabled={uploading} form="new-form">
+		<button type="submit" class="btn-cta" disabled={uploading || (videoActive && !videoReady && !useYoutube)} form="new-form">
 			{#if uploading}<i class="fa-solid fa-spinner fa-spin"></i> Uploading…{:else}Create Item{/if}
 		</button>
 	</div>
@@ -83,7 +93,7 @@
 	<div class="col col-left">
 		<label>
 			Title *
-			<input type="text" name="title" required value={form?.title ?? ''} />
+			<input type="text" name="title" required defaultValue={form?.title ?? ''} />
 		</label>
 
 		<label>
@@ -97,34 +107,34 @@
 		</label>
 
 		<label class="toggle-label">
-			<input type="checkbox" name="visible" value="true" checked />
+			<input type="checkbox" name="visible" value="true" defaultChecked={true} />
 			Visible on public site
 		</label>
 
 		<label>
 			Description
-			<textarea name="description" rows="3">{form?.description ?? ''}</textarea>
+			<textarea name="description" rows="3" defaultValue={form?.description ?? ''}></textarea>
 		</label>
 
 		<label>
 			Notes <span class="field-hint">(public, shown in the full-view popup)</span>
-			<textarea name="notes" rows="3">{form?.notes ?? ''}</textarea>
+			<textarea name="notes" rows="3" defaultValue={form?.notes ?? ''}></textarea>
 		</label>
 
 		<div class="row">
 			<label>
 				Creator Name
-				<input type="text" name="creator_name" value={form?.creatorName ?? ''} />
+				<input type="text" name="creator_name" defaultValue={form?.creatorName ?? ''} />
 			</label>
 			<label>
 				Creator URL
-				<input type="url" name="creator_url" placeholder="https://…" value={form?.creatorUrl ?? ''} />
+				<input type="url" name="creator_url" placeholder="https://…" defaultValue={form?.creatorUrl ?? ''} />
 			</label>
 		</div>
 
 		<label>
 			Source / Original URL
-			<input type="url" name="source_url" placeholder="https://…" value={form?.sourceUrl ?? ''} />
+			<input type="url" name="source_url" placeholder="https://…" defaultValue={form?.sourceUrl ?? ''} />
 		</label>
 
 		{#if data.tags.length > 0}
@@ -169,16 +179,21 @@
 
 			{#if detectedType}
 				<p class="detected-type">
-					<i class="fa-solid {detectedType === 'video' ? 'fa-film' : detectedType === 'carousel' ? 'fa-images' : 'fa-image'}"></i>
-					Detected: <strong>{detectedType === 'carousel' ? `Carousel (${selectedFiles.length} images)` : detectedType === 'video' ? 'Video' : 'Image'}</strong>
+					<i class="fa-solid {detectedType === 'carousel' ? 'fa-images' : 'fa-image'}"></i>
+					Detected: <strong>{detectedType === 'carousel' ? `Carousel (${selectedFiles.length} images)` : 'Image'}</strong>
 				</p>
 			{/if}
+
+			<div hidden={!videoActive}>
+				<VideoUpload bind:this={videoUpload} bind:active={videoActive} bind:ready={videoReady} />
+			</div>
 
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				class="dropzone"
 				class:drag-over={dragOver}
 				class:has-files={selectedFiles.length > 0}
+				hidden={videoActive}
 				ondragover={(e) => { e.preventDefault(); dragOver = true; }}
 				ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) dragOver = false; }}
 				ondrop={handleDrop}
@@ -191,21 +206,17 @@
 						Browse Files
 						<input
 							type="file"
-							accept="image/webp,image/png,image/jpeg,image/gif,image/avif,video/mp4,video/webm,video/quicktime"
+							accept="image/webp,image/png,image/jpeg,image/gif,image/avif,video/*,.mov,.mkv,.mxf,.avi,.mts,.m2ts"
 							multiple
 							onchange={handleFileChange}
 						/>
 					</label>
-					<span class="dropzone-hint">Images (WebP, PNG, JPEG…) or Video (MP4, WebM, MOV, max 200 MB). Multiple images = carousel.</span>
+					<span class="dropzone-hint">Images (WebP, PNG, JPEG…) or one video of any size, 4K included. Multiple images = carousel.</span>
 				{:else}
 					<div class="file-preview-list">
 						{#each selectedFiles as f, i (f.name + i)}
 							<div class="file-preview-item">
-								{#if f.type.startsWith('image/')}
-									<img src={URL.createObjectURL(f)} alt={f.name} />
-								{:else}
-									<div class="file-preview-icon"><i class="fa-solid fa-film"></i></div>
-								{/if}
+								<img src={URL.createObjectURL(f)} alt={f.name} />
 								<div class="file-preview-info">
 									<span class="file-name">{f.name}</span>
 									<span class="file-size">{(f.size / 1024 / 1024).toFixed(1)} MB</span>
@@ -223,7 +234,7 @@
 						<i class="fa-solid fa-plus"></i> Add more
 						<input
 							type="file"
-							accept="image/webp,image/png,image/jpeg,image/gif,image/avif,video/mp4,video/webm,video/quicktime"
+							accept="image/webp,image/png,image/jpeg,image/gif,image/avif"
 							multiple
 							onchange={handleFileChange}
 						/>
@@ -301,6 +312,7 @@
 		transition: all 0.2s;
 		background: rgba(255,255,255,0.02);
 	}
+	.dropzone[hidden] { display: none; }
 	.dropzone.drag-over {
 		border-color: #ff3333;
 		background: rgba(255,34,34,0.06);
@@ -353,15 +365,6 @@
 		width: 56px; height: 42px;
 		object-fit: cover;
 		border-radius: 0.3rem;
-		flex-shrink: 0;
-	}
-	.file-preview-icon {
-		width: 56px; height: 42px;
-		display: flex; align-items: center; justify-content: center;
-		background: rgba(255,255,255,0.06);
-		border-radius: 0.3rem;
-		color: rgba(255,255,255,0.4);
-		font-size: 1.2rem;
 		flex-shrink: 0;
 	}
 	.file-preview-info { flex: 1; display: flex; flex-direction: column; min-width: 0; }

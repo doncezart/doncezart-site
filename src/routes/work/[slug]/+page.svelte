@@ -1,5 +1,6 @@
 <script>
 	import Seo from '$lib/components/Seo.svelte';
+	import VideoPlayer from '$lib/components/VideoPlayer.svelte';
 	let { data } = $props();
 	const { artwork } = data;
 </script>
@@ -12,7 +13,11 @@
 	</a>
 
 	<div class="hero reveal" style="--d: 1">
-		<img src={artwork.imageUrl} alt={artwork.title} />
+		{#if artwork.video}
+			<div class="hero-video"><VideoPlayer video={artwork.video} title={artwork.title} /></div>
+		{:else}
+			<img src={artwork.imageUrl} alt={artwork.title} />
+		{/if}
 	</div>
 
 	<header class="reveal" style="--d: 2">
@@ -69,6 +74,7 @@
 		-webkit-backdrop-filter: blur(28px) saturate(140%);
 		backdrop-filter: blur(28px) saturate(140%);
 	}
+	.hero-video { border-radius: 8px; }
 	.hero img {
 		display: block;
 		width: 100%;

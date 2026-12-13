@@ -2,8 +2,9 @@ import { db } from '$lib/server/db/index.js';
 import { artwork, artworkTag, tag } from '$lib/server/db/schema.ts';
 import { eq, and, isNull } from 'drizzle-orm';
 import { error } from '@sveltejs/kit';
+import { getAsset, publicVideo } from '$lib/server/video-assets.js';
 
-export async function load({ params }) {
+export async function load({ params, url }) {
 	const [item] = await db
 		.select()
 		.from(artwork)
@@ -28,6 +29,7 @@ export async function load({ params }) {
 			title: item.title,
 			description: item.description,
 			imageUrl: item.imageUrl,
+			video: publicVideo(await getAsset(item.videoAssetId), url.origin),
 			category: item.category,
 			caseStudyContent: item.caseStudyContent,
 			tags: tagRows

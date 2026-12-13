@@ -72,6 +72,14 @@
 - **Data flow:** Form submit → validate → upload image to R2 → insert/update `artwork` row + `artwork_tag` junction → redirect
 - **Dependencies:** `src/lib/server/r2.js`, `artwork` + `artwork_tag` + `tag` tables
 
+### Video Uploads
+- **What it does:** Takes a video of any size for an artwork or Discovery item, and makes the versions the player switches between (360p to 4K, never above the original).
+- **Entry point:** `src/lib/components/admin/VideoUpload.svelte` (in the artwork and Discovery forms)
+- **Key functions / components:** `upload-video.js` (chunks, retries), `src/lib/server/video-assets.js` (queue, states, cleanup), `src/lib/server/video-encode.js` (ffmpeg)
+- **API calls:** `POST /admin/videos`, `PUT /admin/videos/[id]/parts/[n]`, `POST|GET|DELETE /admin/videos/[id]`
+- **Data flow:** Chunks to R2 multipart → poster frame → queue → up to 1080p (public from here) → 1440p → 4K. Replaced or deleted videos lose their files; uploads never saved to an entry are removed after 48 hours
+- **Dependencies:** ffmpeg on the server, `video_asset` table, R2
+
 ### Tag Management
 - **What it does:** Create and delete tags used for categorizing artworks.
 - **Entry point:** `src/routes/admin/tags/+page.svelte`
@@ -97,6 +105,11 @@
 - **What it does:** Clicking a gallery item without a case study opens a full-screen lightbox overlay with the full image, title, and tags.
 - **Entry point:** `src/routes/+page.svelte` (lightbox section)
 - **Key functions / components:** `handleItemClick()`, `closeLightbox()`, Escape key handler
+
+### Video Player
+- **What it does:** Plays uploaded videos in the My Work lightbox, Discovery viewer and case studies. Picks the quality from the connection and the player's size, offers a higher one when there is one, and suggests Auto when a hand-picked quality keeps stalling.
+- **Entry point:** `src/lib/components/VideoPlayer.svelte`
+- **Dependencies:** `hls.js` (native HLS on iPhones), `/media/videos/[id]/[...path]` until the CDN allows CORS
 
 ### Case Study Badge
 - **What it does:** Shows a red "Case Study" badge on gallery items that have case study content, signaling to users they can click through for more detail.

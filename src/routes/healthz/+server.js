@@ -1,5 +1,6 @@
 import { db } from '$lib/server/db/index.js';
 import { sql } from 'drizzle-orm';
+import { encoderTools } from '$lib/server/video-encode.js';
 
 export async function GET() {
 	let dbOk = false;
@@ -9,7 +10,9 @@ export async function GET() {
 	} catch {
 		dbOk = false;
 	}
-	const body = JSON.stringify({ ok: dbOk, db: dbOk, ts: Date.now() });
+	// ffmpeg is reported but doesn't make the site unhealthy: only video uploads need it.
+	const { ok: ffmpeg } = await encoderTools();
+	const body = JSON.stringify({ ok: dbOk, db: dbOk, ffmpeg, ts: Date.now() });
 	return new Response(body, {
 		status: dbOk ? 200 : 503,
 		headers: {

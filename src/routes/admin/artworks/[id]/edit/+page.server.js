@@ -19,6 +19,7 @@ import {
 	processAndUpload
 } from '$lib/server/upload.js';
 import { videoIdFrom } from '$lib/server/video-artwork.js';
+import { adminVideo, assetFromForm, discardAsset, getAsset, posterFile } from '$lib/server/video-assets.js';
 
 export async function load({ params }) {
 	const id = Number(params.id);
@@ -37,7 +38,9 @@ export async function load({ params }) {
 	const currentTagRows = await db.select().from(artworkTag).where(eq(artworkTag.artworkId, id));
 	const currentTagIds = currentTagRows.map((r) => r.tagId);
 
-	return { artwork: item, images, tags, categories, subcategories, caseStudies, currentTagIds };
+	const video = adminVideo(await getAsset(item.videoAssetId));
+
+	return { artwork: item, video, images, tags, categories, subcategories, caseStudies, currentTagIds };
 }
 
 export const actions = {
@@ -60,8 +63,17 @@ export const actions = {
 		const imageFiles = data.getAll('images').filter((f) => f instanceof File && f.size > 0);
 
 		if (!title || !cat) return fail(400, { error: 'Title and category are required.' });
-		const videoId = displayMode === 'video' ? videoIdFrom(data.get('video_url')) : null;
-		if (displayMode === 'video' && !videoId) return fail(400, { error: 'Paste a valid YouTube link for a video.' });
+		const uploaded = displayMode === 'video' && data.get('video_source') === 'file';
+		let videoAssetId = null;
+		if (uploaded) {
+			const { asset, error: problem } = await assetFromForm(data);
+			if (problem) return fail(400, { error: problem });
+			videoAssetId = asset.id;
+			// A different video also brings its own cover, unless one was picked.
+			if (asset.id !== existing.videoAssetId && imageFiles.length === 0) imageFiles.push(await posterFile(asset));
+		}
+		const videoId = displayMode === 'video' && !uploaded ? videoIdFrom(data.get('video_url')) : null;
+		if (displayMode === 'video' && !uploaded && !videoId) return fail(400, { error: 'Paste a valid YouTube link for a video.' });
 		if (displayMode === 'before-after' && imageFiles.length > 0 && imageFiles.length !== 2) {
 			return fail(400, { error: 'Before/After mode requires exactly 2 images.' });
 		}
@@ -85,6 +97,7 @@ export const actions = {
 			subcategory: sub,
 			displayMode,
 			videoId,
+			videoAssetId,
 			carouselDirection,
 			caseStudyId,
 			hasCaseStudy: !!caseStudyId,
@@ -165,6 +178,9 @@ export const actions = {
 			console.error('[admin/artworks/edit] DB update failed:', e);
 			return fail(500, { error: 'Database error. Please retry.' });
 		}
+
+		// The video this entry had before, if it was swapped or removed.
+		if (existing.videoAssetId !== videoAssetId) await discardAsset(existing.videoAssetId);
 
 		throw redirect(303, '/admin/artworks');
 	}

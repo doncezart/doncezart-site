@@ -5,8 +5,17 @@ import {
 } from '$lib/server/db/schema.ts';
 import { eq, asc, desc, inArray, and, isNotNull, ne } from 'drizzle-orm';
 import { error } from '@sveltejs/kit';
+import { assetsById, publicVideo } from '$lib/server/video-assets.js';
 
-export async function load({ params }) {
+/** Adds the player's data to uploaded videos, and leaves out ones that can't play yet. */
+async function withVideos(items, origin) {
+	const assets = await assetsById(items.map(i => i.videoAssetId));
+	return items
+		.map(i => ({ ...i, video: i.videoAssetId ? publicVideo(assets[i.videoAssetId], origin) : null }))
+		.filter(i => !i.videoAssetId || i.video);
+}
+
+export async function load({ params, url }) {
 	const [section] = await db
 		.select()
 		.from(discoverySection)
@@ -14,11 +23,11 @@ export async function load({ params }) {
 
 	if (!section) error(404, `Section "${params.section}" not found`);
 
-	const items = await db
+	const items = await withVideos(await db
 		.select()
 		.from(discoveryItem)
 		.where(and(eq(discoveryItem.sectionId, section.id), eq(discoveryItem.visible, true)))
-		.orderBy(desc(discoveryItem.createdAt));
+		.orderBy(desc(discoveryItem.createdAt)), url.origin);
 
 	const itemIds = items.map(i => i.id);
 	let imageRows = [];
@@ -75,14 +84,14 @@ export async function load({ params }) {
 	if (creatorNames.length > 0) {
 		const currentIds = new Set(items.map(i => i.id));
 		for (const creator of creatorNames) {
-			const others = await db
+			const others = await withVideos(await db
 				.select()
 				.from(discoveryItem)
 				.where(and(
 					eq(discoveryItem.creatorName, creator),
 					eq(discoveryItem.visible, true)
 				))
-				.orderBy(desc(discoveryItem.createdAt));
+				.orderBy(desc(discoveryItem.createdAt)), url.origin);
 
 			// Load carousel images for these items
 			const otherIds = others.map(i => i.id);

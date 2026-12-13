@@ -2,6 +2,7 @@
     import Seo from '$lib/components/Seo.svelte';
     import CategoryFilter from '$lib/components/CategoryFilter.svelte';
     import GalleryGrid from '$lib/components/GalleryGrid.svelte';
+    import VideoPlayer from '$lib/components/VideoPlayer.svelte';
     import PageHeader from '$lib/components/ui/PageHeader.svelte';
     import { fmtCount } from '$lib/data/cases/format.js';
 
@@ -169,7 +170,11 @@
                 <i class="fa-solid fa-xmark"></i>
             </button>
 
-            {#if lightboxItem.videoId}
+            {#if lightboxItem.video}
+                <div class="player-frame" style="--ar: {lightboxItem.video.width / lightboxItem.video.height}">
+                    <VideoPlayer video={lightboxItem.video} title={lightboxItem.title} autoplay />
+                </div>
+            {:else if lightboxItem.videoId}
                 <div class="video-frame">
                     <iframe
                         src="https://www.youtube-nocookie.com/embed/{lightboxItem.videoId}?autoplay=1&rel=0"
@@ -361,6 +366,11 @@
         overflow: hidden;
         border-radius: 10px;
         background: #000;
+    }
+    /* Uploaded videos keep their own shape, as large as the screen allows. */
+    .player-frame {
+        width: min(90vw, calc(78vh * var(--ar)), 1600px);
+        border-radius: 10px;
     }
     .video-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
     .video-meta {

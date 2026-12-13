@@ -158,7 +158,7 @@
                         tabindex="-1"
                     ></video>
                 {/if}
-                {#if item.videoId}
+                {#if item.videoId || item.video}
                     <span class="play" aria-hidden="true"><i class="fa-solid fa-play"></i></span>
                     {#if item.duration}<span class="duration">{item.duration}</span>{/if}
                     {#if item.views != null}
@@ -193,9 +193,9 @@
                             <span class="meta-chip meta-chip--accent">
                                 <i class="fa-solid fa-right-left"></i> Before &amp; After
                             </span>
-                        {:else if item.videoId}
+                        {:else if item.videoId || item.video}
                             <span class="meta-chip meta-chip--accent">
-                                <i class="fa-brands fa-youtube"></i> Video
+                                <i class={item.video ? 'fa-solid fa-film' : 'fa-brands fa-youtube'}></i> Video
                             </span>
                         {:else if item.displayMode === 'carousel'}
                             <span class="meta-chip meta-chip--accent">

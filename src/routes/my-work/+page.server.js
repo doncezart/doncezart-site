@@ -2,8 +2,10 @@ import { db } from '$lib/server/db/index.js';
 import { artwork, artworkImage, artworkTag, tag, category, subcategory } from '$lib/server/db/schema.ts';
 import { desc, and, eq, isNull } from 'drizzle-orm';
 import { videoStats } from '$lib/server/video-artwork.js';
+import { assetsById, publicVideo } from '$lib/server/video-assets.js';
+import { fmtDuration } from '$lib/data/video.js';
 
-export async function load() {
+export async function load({ url }) {
 	const artworks = await db
 		.select()
 		.from(artwork)
@@ -58,8 +60,14 @@ export async function load() {
 		)
 	);
 
+	// Uploaded videos; ones still being encoded stay off the page until they can play.
+	const assets = await assetsById(artworks.map(a => a.videoAssetId));
+	const videos = Object.fromEntries(
+		artworks.filter(a => a.videoAssetId).map(a => [a.id, publicVideo(assets[a.videoAssetId], url.origin)])
+	);
+
 	return {
-		artworks: artworks.map(a => {
+		artworks: artworks.filter(a => !a.videoAssetId || videos[a.id]).map(a => {
 			const images = artworkImages[a.id] || [];
 			return {
 				id: a.id,
@@ -77,8 +85,9 @@ export async function load() {
 				images: images.map(img => img.imageUrl),
 				imageCount: images.length || 1,
 				videoId: a.displayMode === 'video' ? a.videoId : null,
+				video: videos[a.id] ?? null,
 				views: stats[a.id]?.views ?? null,
-				duration: stats[a.id]?.duration ?? null,
+				duration: videos[a.id] ? fmtDuration(videos[a.id].duration) : stats[a.id]?.duration ?? null,
 				channel: stats[a.id]?.channel ?? null
 			};
 		}),

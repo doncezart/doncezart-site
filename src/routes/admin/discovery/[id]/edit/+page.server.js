@@ -5,8 +5,8 @@ import {
 } from '$lib/server/db/schema.ts';
 import { eq, asc } from 'drizzle-orm';
 import { uploadToR2 } from '$lib/server/r2.js';
-import { applyFaststart, extractFrame } from '$lib/server/video.js';
-import { generatePreviewAsync } from '$lib/server/generatePreview.js';
+import { extractFrame } from '$lib/server/video.js';
+import { adminVideo, assetFromForm, discardAsset, frameAt, getAsset, publicVideo } from '$lib/server/video-assets.js';
 import { fail, redirect, error } from '@sveltejs/kit';
 import { slugify, validateUploads, processAndUpload } from '$lib/server/upload.js';
 
@@ -22,10 +22,7 @@ function extractYoutubeId(input) {
 	return null;
 }
 
-const ALLOWED_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
-const MAX_VIDEO_SIZE = 200 * 1024 * 1024;
-
-export async function load({ params }) {
+export async function load({ params, url }) {
 	const id = Number(params.id);
 	if (!id) error(404, 'Not found');
 
@@ -47,8 +44,12 @@ export async function load({ params }) {
 	const sections = await db.select().from(discoverySection).orderBy(asc(discoverySection.position));
 	const allTags = await db.select().from(discoveryTag).orderBy(discoveryTag.name);
 
+	const asset = await getAsset(item.videoAssetId);
+
 	return {
 		item,
+		video: adminVideo(asset),
+		player: publicVideo(asset, url.origin),
 		images,
 		sections,
 		allTags: allTags.map(t => ({ ...t, checked: currentTagIds.has(t.id) }))
@@ -86,6 +87,7 @@ export const actions = {
 		let youtubeId = existing.youtubeId;
 		let existingPreviewUrl = existing.previewUrl;
 		let carouselImages = null;
+		let videoAssetId = existing.videoAssetId;
 
 		// Determine mediaType: youtube toggle > uploaded file type > keep existing
 		let mediaType = existing.mediaType;
@@ -96,6 +98,19 @@ export const actions = {
 			if (!youtubeId) return fail(400, { error: 'Invalid YouTube URL or video ID.' });
 			thumbnailUrl = `https://img.youtube.com/vi/${youtubeId}/mqdefault.jpg`;
 			imageUrl = null;
+			videoAssetId = null;
+
+		} else if (data.get('video_asset_id')) {
+			const { asset, error: problem } = await assetFromForm(data);
+			if (problem) return fail(400, { error: problem });
+			youtubeId = null;
+			if (asset.id !== existing.videoAssetId) {
+				mediaType = 'video';
+				videoAssetId = asset.id;
+				imageUrl = null;
+				thumbnailUrl = asset.posterUrl;
+				existingPreviewUrl = asset.previewUrl;
+			}
 
 		} else {
 			youtubeId = null;
@@ -103,22 +118,8 @@ export const actions = {
 			const hasNewFile = mediaFile instanceof File && mediaFile.size > 0;
 
 			if (hasNewFile) {
-				if (ALLOWED_VIDEO_TYPES.includes(mediaFile.type)) {
-					mediaType = 'video';
-					if (mediaFile.size > MAX_VIDEO_SIZE) return fail(400, { error: 'Video must be under 200 MB.' });
-					try {
-						let buffer = Buffer.from(await mediaFile.arrayBuffer());
-						const ext = mediaFile.name.split('.').pop() || 'mp4';
-						try { buffer = applyFaststart(buffer, ext); } catch { /* non-fatal */ }
-						imageUrl = await uploadToR2(buffer, `discovery/${slug}-${ts}.${ext}`, mediaFile.type);
-						thumbnailUrl = null;
-						existingPreviewUrl = null;
-					} catch (e) {
-						console.error(e);
-						return fail(500, { error: 'Video upload failed.' });
-					}
-
-				} else if (ALLOWED_IMAGE_TYPES.includes(mediaFile.type) || mediaFile.type.startsWith('image/')) {
+				if (mediaFile.type.startsWith('image/')) {
+					videoAssetId = null;
 					const allFiles = data.getAll('media').filter(f => f instanceof File && f.size > 0);
 					const v = validateUploads(allFiles);
 					if (!v.ok) return fail(400, { error: v.message });
@@ -159,7 +160,7 @@ export const actions = {
 		await db.update(discoveryItem)
 			.set({
 				title, description, notes, sectionId, mediaType,
-				imageUrl, thumbnailUrl, youtubeId,
+				imageUrl, thumbnailUrl, youtubeId, videoAssetId,
 				previewUrl: existingPreviewUrl,
 				sourceUrl, creatorName, creatorUrl, visible,
 				updatedAt: new Date()
@@ -193,10 +194,8 @@ export const actions = {
 			ip: getClientAddress()
 		});
 
-		// fire-and-forget preview generation when video was replaced
-		if (mediaType === 'video' && imageUrl && imageUrl !== existing.imageUrl) {
-			generatePreviewAsync(id, imageUrl).catch(e => console.error('[preview]', e.message));
-		}
+		// The uploaded video this item had before, if it was swapped for something else.
+		if (existing.videoAssetId !== videoAssetId) await discardAsset(existing.videoAssetId);
 
 		redirect(303, '/admin/discovery');
 	},
@@ -211,12 +210,13 @@ export const actions = {
 
 		const [item] = await db.select().from(discoveryItem).where(eq(discoveryItem.id, id));
 		if (!item) return fail(404, { error: 'Item not found.' });
-		if (item.mediaType !== 'video' || !item.imageUrl) {
+		const asset = await getAsset(item.videoAssetId);
+		if (item.mediaType !== 'video' || !(asset || item.imageUrl)) {
 			return fail(400, { error: 'Thumbnail regeneration is only supported for video items.' });
 		}
 
 		try {
-			const frameBuffer = extractFrame(item.imageUrl, offset);
+			const frameBuffer = asset ? await frameAt(asset, offset) : extractFrame(item.imageUrl, offset);
 			const ts = Date.now();
 			const thumbUrl = await uploadToR2(frameBuffer, `discovery/thumbs/${id}-${ts}.jpg`, 'image/jpeg');
 			await db.update(discoveryItem)
