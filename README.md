@@ -110,7 +110,7 @@ npx playwright install-deps chromium
 Uploaded videos need `ffmpeg` and `ffprobe` (with libx264; with zimg too for HDR
 footage) on the server's PATH. `/healthz` reports `"ffmpeg": true` when they're
 found. Without them the site runs as usual, but uploads are refused with a
-message.
+message. The production image gets ffmpeg from `nixpacks.toml`.
 
 Originals go to R2 in 8 MB chunks, under `videos/<id>/`, and stay there. The
 server encodes one video at a time at low priority: up to 1080p first (the video

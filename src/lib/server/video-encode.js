@@ -33,6 +33,10 @@ const input = (url) => [
 	'-i', url
 ];
 
+// The production image sets LD_LIBRARY_PATH to newer system libraries than the
+// installed ffmpeg was built for, which can stop it from starting.
+const { LD_LIBRARY_PATH: _unused, ...childEnv } = process.env;
+
 /**
  * Run a command. Resolves with stdout; rejects with the last error lines.
  * @param {string} bin
@@ -42,7 +46,7 @@ const input = (url) => [
 function run(bin, args, { signal, timeout, nice = 5, onLine } = {}) {
 	return new Promise((resolve, reject) => {
 		signal?.throwIfAborted();
-		const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+		const child = spawn(bin, args, { env: childEnv, stdio: ['ignore', 'pipe', 'pipe'] });
 		const kill = () => child.kill('SIGKILL');
 		let timedOut = false;
 		const timer = timeout && setTimeout(() => { timedOut = true; kill(); }, timeout);

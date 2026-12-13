@@ -1,0 +1,4 @@
+# Read by the production builder (Nixpacks). "..." keeps its default packages.
+# ffmpeg converts uploaded videos.
+[phases.setup]
+aptPkgs = ["...", "ffmpeg"]
