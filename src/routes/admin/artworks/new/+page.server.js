@@ -113,6 +113,8 @@ export const actions = {
 						displayMode,
 						videoId,
 						videoAssetId,
+						// The checkbox is only on the form for YouTube links.
+						showViews: videoId ? data.has('show_views') : true,
 						carouselDirection,
 						caseStudyId,
 						hasCaseStudy: !!caseStudyId,

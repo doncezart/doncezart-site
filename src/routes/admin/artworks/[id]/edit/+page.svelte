@@ -136,7 +136,11 @@
 		<label>
 			YouTube link *
 			<input type="text" name="video_url" required placeholder="https://youtu.be/..." defaultValue="{data.artwork.videoId ? `https://youtu.be/${data.artwork.videoId}` : ''}" />
-			<small class="hint">Plays in the My Work lightbox with its live view count. Upload a new image only to replace the cover.</small>
+			<small class="hint">Plays in the My Work lightbox. Upload a new image only to replace the cover.</small>
+		</label>
+		<label class="toggle-label">
+			<input type="checkbox" name="show_views" checked={data.artwork.showViews} />
+			Show view count on My Work
 		</label>
 	{/if}
 

@@ -82,6 +82,7 @@ psql "$DATABASE_URL" -f drizzle/manual/003_balance_previous.sql
 psql "$DATABASE_URL" -f drizzle/manual/004_card_generation.sql
 psql "$DATABASE_URL" -f drizzle/manual/005_artwork_video.sql
 psql "$DATABASE_URL" -f drizzle/manual/006_video_asset.sql
+psql "$DATABASE_URL" -f drizzle/manual/007_artwork_show_views.sql
 node --env-file=.env scripts/seed-admin.js   # create the first admin user
 ```
 

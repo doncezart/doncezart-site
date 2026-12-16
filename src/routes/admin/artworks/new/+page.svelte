@@ -153,7 +153,11 @@
 		<label>
 			YouTube link *
 			<input type="text" name="video_url" required placeholder="https://youtu.be/..." value="" />
-			<small class="hint">Plays in the My Work lightbox with its live view count. Leave the title or the image empty to use the video's own title and thumbnail.</small>
+			<small class="hint">Plays in the My Work lightbox. Leave the title or the image empty to use the video's own title and thumbnail.</small>
+		</label>
+		<label class="toggle-label">
+			<input type="checkbox" name="show_views" checked />
+			Show view count on My Work
 		</label>
 	{/if}
 

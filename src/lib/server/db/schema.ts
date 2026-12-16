@@ -54,6 +54,7 @@ export const artwork = pgTable('artwork', {
     displayMode: text('display_mode').notNull().default('single'), // single | carousel | before-after | video
     videoId: text('video_id'), // YouTube video id when displayMode is 'video'
     videoAssetId: text('video_asset_id').references(() => videoAsset.id, { onDelete: 'set null' }), // or an uploaded video
+    showViews: boolean('show_views').notNull().default(true), // YouTube view count on My Work
     carouselDirection: text('carousel_direction').notNull().default('horizontal'),
     caseStudyId: integer('case_study_id'),
     hasCaseStudy: boolean('has_case_study').notNull().default(false),

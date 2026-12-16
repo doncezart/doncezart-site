@@ -86,7 +86,7 @@ export async function load({ url }) {
 				imageCount: images.length || 1,
 				videoId: a.displayMode === 'video' ? a.videoId : null,
 				video: videos[a.id] ?? null,
-				views: stats[a.id]?.views ?? null,
+				views: a.showViews ? stats[a.id]?.views ?? null : null,
 				duration: videos[a.id] ? fmtDuration(videos[a.id].duration) : stats[a.id]?.duration ?? null,
 				channel: stats[a.id]?.channel ?? null
 			};
